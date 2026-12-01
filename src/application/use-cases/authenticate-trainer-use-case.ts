@@ -1,13 +1,15 @@
 import { Trainer } from '@domain/entities/trainer';
 import { UnauthorizedError } from '@domain/errors/unauthorized-error';
 import { HashProvider } from '@domain/providers/hash-provider';
-import { TokenProvider } from '@domain/providers/token-provider';
 import { TrainerRepositoryContract } from '@domain/repositories/trainer-repository-contract';
 import { AuthenticateTrainerDTO } from '@application/dtos/authenticate-trainer-dto';
+import {
+  SessionTokenIssuer,
+  SessionTokens,
+} from '@application/services/session-token-issuer';
 
-export interface AuthenticateTrainerResult {
+export interface AuthenticateTrainerResult extends SessionTokens {
   trainer: Trainer;
-  token: string;
 }
 
 const INVALID_CREDENTIALS_MESSAGE = 'E-mail ou senha inválidos';
@@ -15,16 +17,16 @@ const INVALID_CREDENTIALS_MESSAGE = 'E-mail ou senha inválidos';
 export class AuthenticateTrainerUseCase {
   private trainerRepository: TrainerRepositoryContract;
   private hashProvider: HashProvider;
-  private tokenProvider: TokenProvider;
+  private sessionTokenIssuer: SessionTokenIssuer;
 
   constructor(
     trainerRepository: TrainerRepositoryContract,
     hashProvider: HashProvider,
-    tokenProvider: TokenProvider,
+    sessionTokenIssuer: SessionTokenIssuer,
   ) {
     this.trainerRepository = trainerRepository;
     this.hashProvider = hashProvider;
-    this.tokenProvider = tokenProvider;
+    this.sessionTokenIssuer = sessionTokenIssuer;
   }
 
   async execute({
@@ -46,11 +48,8 @@ export class AuthenticateTrainerUseCase {
       throw new UnauthorizedError(INVALID_CREDENTIALS_MESSAGE);
     }
 
-    const token = this.tokenProvider.generate({
-      subject: trainer.id,
-      role: trainer.role,
-    });
+    const tokens = await this.sessionTokenIssuer.issue(trainer);
 
-    return { trainer, token };
+    return { trainer, ...tokens };
   }
 }

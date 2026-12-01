@@ -5,7 +5,11 @@ export interface TokenPayload {
   role: TrainerRole;
 }
 
+export interface VerifiedToken extends TokenPayload {
+  expiresAt: Date;
+}
+
 export interface TokenProvider {
   generate(payload: TokenPayload): string;
-  verify(token: string): TokenPayload;
+  verify(token: string): VerifiedToken;
 }

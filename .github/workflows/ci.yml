@@ -1,0 +1,104 @@
+# .github/workflows/ci.yml
+name: CI - Quality, Build & Tests
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+# Cancela execuções antigas da mesma branch quando chega um push novo
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci-pipeline:
+    name: Lint, Build & Automated Tests
+    runs-on: ubuntu-latest
+
+    # Banco PostgreSQL efêmero, exclusivo desta execução
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: pokemanager
+          POSTGRES_PASSWORD: pokemanager
+          POSTGRES_DB: pokemanager_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    # Variáveis validadas pelo env.ts (Zod) em todos os steps
+    env:
+      NODE_ENV: test
+      PORT: '3334'
+      DATABASE_URL: postgresql://pokemanager:pokemanager@localhost:5432/pokemanager_test
+      JWT_SECRET: ci_pipeline_super_secret_jwt_key_minimum_32_characters
+      JWT_EXPIRES_IN: 15m
+      REFRESH_TOKEN_EXPIRES_IN_DAYS: '7'
+      USE_EXTERNAL_API: 'true'
+      FRONTEND_URL: http://localhost:3000
+
+    steps:
+      # 1. Código do commit/PR atual
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # 2. Node.js com cache do npm
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      # 3. Instalação determinística (falha se o lock divergir do package.json)
+      - name: Install dependencies
+        run: npm ci
+
+      # 4. Prisma Client: necessário antes do typecheck
+      - name: Generate Prisma Client
+        run: npx prisma generate
+
+      # 5. Análise estática
+      - name: Run Linter & Typecheck
+        run: |
+          npm run lint
+          npm run typecheck
+
+      # 6. Migrations no banco do service
+      - name: Apply database migrations
+        run: npx prisma migrate deploy
+
+      # 7. Unitários + Integração com cobertura mínima de 80%
+      - name: Run Automated Tests with Coverage
+        run: npm run test:ci
+
+      # 8. Compilação TypeScript -> JavaScript
+      - name: Build Application
+        run: npm run build
+
+      # 9. Relatório de cobertura disponível para download por 7 dias
+      - name: Upload Coverage Report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: coverage/
+          retention-days: 7
+
+  docker-build:
+    name: Docker Multi-stage Build
+    runs-on: ubuntu-latest
+    needs: ci-pipeline
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build production image
+        run: docker build -t pokemanager-api:ci .

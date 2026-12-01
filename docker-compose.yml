@@ -2,7 +2,6 @@ services:
   api:
     build: .
     container_name: pokemanager-api
-    command: sh -c "npx prisma migrate deploy && node dist/main/server.js"
     ports:
       - "${PORT}:${PORT}"
     env_file:

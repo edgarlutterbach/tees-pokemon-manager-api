@@ -8,9 +8,8 @@ const doc = {
     description:
       'API de gerenciamento de Pokémons e Treinadores — disciplina Tópicos Especiais em Engenharia de Software (UFF)',
   },
-  host: 'localhost:3333',
-  basePath: '/',
-  schemes: ['http'],
+  // URL relativa: o "Try it out" funciona em localhost, Docker e produção
+  servers: [{ url: '/', description: 'Servidor atual' }],
   components: {
     securitySchemes: {
       bearerAuth: {
@@ -18,13 +17,18 @@ const doc = {
         scheme: 'bearer',
         bearerFormat: 'JWT',
         description:
-          'Cole apenas o token retornado por POST /api/v1/sessions, sem o prefixo Bearer.',
+          'Cole apenas o token retornado por POST /api/v1/auth/login ou /api/v1/auth/refresh-token, sem o prefixo Bearer.',
       },
     },
   },
   consumes: ['application/json'],
   produces: ['application/json'],
   tags: [
+    {
+      name: 'Auth',
+      description: 'Cadastro, login, renovação e encerramento de sessão',
+    },
+    { name: 'Me', description: 'Time do Treinador autenticado' },
     { name: 'Pokemons', description: 'Endpoints de gerenciamento de Pokémons' },
     {
       name: 'Trainers',
@@ -33,10 +37,6 @@ const doc = {
     {
       name: 'Pokedex',
       description: 'Consultas diretas à PokéAPI oficial',
-    },
-    {
-      name: 'Sessions',
-      description: 'Autenticação de Treinadores',
     },
   ],
   definitions: {
@@ -108,6 +108,10 @@ const doc = {
       $city: 'Pallet Town',
       $password: 'pikachu123',
     },
+    RegisteredTrainer: {
+      message: 'Treinador cadastrado com sucesso!',
+      data: { $ref: '#/definitions/Trainer' },
+    },
     UpdatePokemonLevelValidationError: {
       status: 'error',
       statusCode: 400,
@@ -127,6 +131,17 @@ const doc = {
         {
           field: 'id',
           message: 'O parâmetro id deve ter no máximo 50 caracteres',
+        },
+      ],
+    },
+    CaptureIdValidationError: {
+      status: 'error',
+      statusCode: 400,
+      message: 'Dados de entrada inválidos',
+      details: [
+        {
+          field: 'captureId',
+          message: 'O parâmetro captureId deve ter no máximo 50 caracteres',
         },
       ],
     },
@@ -351,14 +366,14 @@ const doc = {
       $email: 'ash@pokemon.com',
       $password: 'pikachu123',
     },
-    Session: {
+    LoginResponse: {
       message: 'Login realizado com sucesso!',
       data: {
         trainer: { $ref: '#/definitions/Trainer' },
         token: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...',
       },
     },
-    SessionValidationError: {
+    LoginValidationError: {
       status: 'error',
       statusCode: 400,
       message: 'Dados de entrada inválidos',
@@ -368,6 +383,29 @@ const doc = {
           message: 'O campo password é obrigatório',
         },
       ],
+    },
+    RefreshedSession: {
+      message: 'Sessão renovada com sucesso!',
+      data: {
+        token: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...',
+      },
+    },
+    RefreshTokenUnauthorizedError: {
+      status: 'error',
+      statusCode: 401,
+      message: 'Refresh Token inválido',
+    },
+    TrainerProfile: {
+      data: { $ref: '#/definitions/Trainer' },
+    },
+    LogoutResponse: {
+      message: 'Sessão encerrada com sucesso!',
+    },
+    TooManyRequestsError: {
+      status: 'error',
+      statusCode: 429,
+      message:
+        'Muitas tentativas de autenticação. Tente novamente em 5 minutos.',
     },
     UnauthorizedError: {
       status: 'error',
@@ -395,10 +433,11 @@ const doc = {
 const outputFile = path.resolve(__dirname, 'swagger-output.json');
 
 const endpointsFiles = [
+  path.resolve(__dirname, '../../infrastructure/http/routes/auth-routes.ts'),
+  path.resolve(__dirname, '../../infrastructure/http/routes/me-routes.ts'),
   path.resolve(__dirname, '../../infrastructure/http/routes/pokemon-routes.ts'),
   path.resolve(__dirname, '../../infrastructure/http/routes/trainer-routes.ts'),
   path.resolve(__dirname, '../../infrastructure/http/routes/pokedex-routes.ts'),
-  path.resolve(__dirname, '../../infrastructure/http/routes/session-routes.ts'),
 ];
 
 swaggerAutogen({ openapi: '3.0.0' })(outputFile, endpointsFiles, doc);

@@ -32,11 +32,14 @@ COPY package*.json ./
 # Schema e migrations, necessários para o generate e o migrate deploy
 COPY prisma ./prisma
 
-RUN npm ci --omit=dev
-RUN npx prisma generate
+RUN npm ci --omit=dev && npx prisma generate
 
 COPY --from=builder /usr/src/app/dist ./dist
 
+# Executa a aplicação sem privilégios de root
+USER node
+
 EXPOSE 3333
 
-CMD ["node", "dist/main/server.js"]
+# Aplica as migrations pendentes e sobe a API (local, Docker Compose e Render)
+CMD ["sh", "-c", "npx prisma migrate deploy && node dist/main/server.js"]

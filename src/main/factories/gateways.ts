@@ -1,14 +1,21 @@
 import { PokemonExternalGateway } from '@domain/gateways/pokemon-external-gateway';
 import { PokeApiAxiosGateway } from '@infrastructure/gateways/poke-api-axios-gateway';
 import { InMemoryPokemonGateway } from '@infrastructure/gateways/in-memory-pokemon-gateway';
+import { env } from '@infrastructure/config/env';
+
+function log(message: string): void {
+  if (env.NODE_ENV !== 'test') {
+    console.log(message);
+  }
+}
 
 function makePokemonExternalGateway(): PokemonExternalGateway {
-  if (process.env.USE_EXTERNAL_API === 'false') {
-    console.log('[gateway]: PokéAPI simulada em memória (modo offline)');
+  if (!env.USE_EXTERNAL_API) {
+    log('[gateway]: PokéAPI simulada em memória (modo offline)');
     return new InMemoryPokemonGateway();
   }
 
-  console.log('[gateway]: PokéAPI oficial (modo integrado)');
+  log('[gateway]: PokéAPI oficial (modo integrado)');
   return new PokeApiAxiosGateway();
 }
 

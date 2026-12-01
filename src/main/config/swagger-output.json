@@ -7,10 +7,19 @@
   },
   "servers": [
     {
-      "url": "http://localhost:3333/"
+      "url": "/",
+      "description": "Servidor atual"
     }
   ],
   "tags": [
+    {
+      "name": "Auth",
+      "description": "Cadastro, login, renovação e encerramento de sessão"
+    },
+    {
+      "name": "Me",
+      "description": "Time do Treinador autenticado"
+    },
     {
       "name": "Pokemons",
       "description": "Endpoints de gerenciamento de Pokémons"
@@ -22,13 +31,453 @@
     {
       "name": "Pokedex",
       "description": "Consultas diretas à PokéAPI oficial"
-    },
-    {
-      "name": "Sessions",
-      "description": "Autenticação de Treinadores"
     }
   ],
   "paths": {
+    "/api/v1/auth/register": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Cadastra um novo Treinador com senha criptografada",
+        "description": "A senha é armazenada com bcrypt e nunca é retornada. Todo cadastro recebe o papel USER. O e-mail é único: cadastros repetidos retornam 409.",
+        "responses": {
+          "201": {
+            "description": "Treinador cadastrado com sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisteredTrainer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados de entrada inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateTrainerValidationError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Já existe um Treinador cadastrado com este e-mail",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrainerConflictError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTrainerDto"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/login": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Autentica um Treinador e emite Access Token e Refresh Token",
+        "description": "O Access Token (JWT, 15 minutos) volta no corpo e deve ser enviado como Bearer <token>. O Refresh Token (7 dias) é gravado no cookie HttpOnly refreshToken, restrito às rotas /api/v1/auth. Limite de 5 tentativas falhas a cada 5 minutos por IP.",
+        "responses": {
+          "200": {
+            "description": "Login realizado com sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Dados de entrada inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "E-mail ou senha inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidCredentialsError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de tentativas de autenticação excedido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TooManyRequestsError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthenticateTrainerDto"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/refresh-token": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Renova a sessão a partir do Refresh Token do cookie HttpOnly",
+        "description": "Lê o cookie refreshToken, invalida o token utilizado e emite um novo par (rotação): novo Access Token no corpo e novo Refresh Token no cookie. No Swagger, o cookie gravado pelo login é enviado automaticamente pelo navegador.",
+        "responses": {
+          "200": {
+            "description": "Sessão renovada com sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshedSession"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Refresh Token ausente, inválido, já utilizado ou expirado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshTokenUnauthorizedError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de tentativas de autenticação excedido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TooManyRequestsError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/me": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Retorna o perfil do Treinador autenticado",
+        "description": "",
+        "responses": {
+          "200": {
+            "description": "Perfil recuperado com sucesso, sem dados sensíveis",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrainerProfile"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente, inválido, expirado ou revogado por logout",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Treinador do token não existe mais",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrainerNotFoundError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Encerra a sessão e revoga o Access Token atual",
+        "description": "O Access Token entra na blacklist até a sua expiração natural, o Refresh Token é removido do banco e o cookie é apagado.",
+        "responses": {
+          "200": {
+            "description": "Sessão encerrada com sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogoutResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente, inválido, expirado ou já revogado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/me/team": {
+      "get": {
+        "tags": [
+          "Me"
+        ],
+        "summary": "Lista o time do Treinador autenticado",
+        "description": "O ID do treinador é extraído do token JWT.",
+        "responses": {
+          "200": {
+            "description": "Time do treinador, que pode estar vazio",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrainerTeam"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente, inválido, expirado ou revogado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Treinador do token não existe mais",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrainerNotFoundError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/me/team/catch": {
+      "post": {
+        "tags": [
+          "Me"
+        ],
+        "summary": "Captura um Pokémon para o próprio time",
+        "description": "O ID do treinador é extraído do token JWT. A PokéAPI fornece tipo principal, atributos base, imagem e raridade. O time tem no máximo 6 Pokémons.",
+        "responses": {
+          "201": {
+            "description": "Pokémon capturado e adicionado ao time",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CapturedPokemon"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Corpo da requisição inválido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CapturePokemonValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente, inválido, expirado ou revogado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nome inexistente na PokéAPI",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PokeApiNotFoundError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Time já possui 6 Pokémons",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamFullError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "PokéAPI indisponível ou sem resposta em 3 segundos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CapturePokemonDto"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/team/{captureId}": {
+      "delete": {
+        "tags": [
+          "Me"
+        ],
+        "summary": "Solta um Pokémon do próprio time",
+        "description": "Apenas o dono autenticado pode soltar o Pokémon, inclusive quando o papel é ADMIN. O Pokémon continua no catálogo, sem treinador.",
+        "parameters": [
+          {
+            "name": "captureId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "ID da captura (ID do Pokémon)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Pokémon solto com sucesso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleasedPokemon"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "captureId vazio ou com mais de 50 caracteres",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaptureIdValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token ausente, inválido, expirado ou revogado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "O Pokémon não pertence ao treinador autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseForbiddenError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Pokémon não encontrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotFoundError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
     "/api/v1/pokemons/stats": {
       "get": {
         "tags": [
@@ -1022,57 +1471,6 @@
           }
         }
       }
-    },
-    "/api/v1/sessions": {
-      "post": {
-        "tags": [
-          "Sessions"
-        ],
-        "summary": "Autentica um Treinador e emite um token JWT",
-        "description": "O token expira em 1 dia e deve ser enviado no cabeçalho Authorization como Bearer <token>.",
-        "responses": {
-          "200": {
-            "description": "Login realizado com sucesso",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Session"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Dados de entrada inválidos",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SessionValidationError"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "E-mail ou senha inválidos",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/InvalidCredentialsError"
-                }
-              }
-            }
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AuthenticateTrainerDto"
-              }
-            }
-          }
-        }
-      }
     }
   },
   "components": {
@@ -1081,7 +1479,7 @@
         "type": "http",
         "scheme": "bearer",
         "bearerFormat": "JWT",
-        "description": "Cole apenas o token retornado por POST /api/v1/sessions, sem o prefixo Bearer."
+        "description": "Cole apenas o token retornado por POST /api/v1/auth/login ou /api/v1/auth/refresh-token, sem o prefixo Bearer."
       }
     },
     "schemas": {
@@ -1346,6 +1744,18 @@
           "password"
         ]
       },
+      "RegisteredTrainer": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "example": "Treinador cadastrado com sucesso!"
+          },
+          "data": {
+            "$ref": "#/components/schemas/Trainer"
+          }
+        }
+      },
       "UpdatePokemonLevelValidationError": {
         "type": "object",
         "properties": {
@@ -1406,6 +1816,39 @@
                 "message": {
                   "type": "string",
                   "example": "O parâmetro id deve ter no máximo 50 caracteres"
+                }
+              }
+            }
+          }
+        }
+      },
+      "CaptureIdValidationError": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "example": "error"
+          },
+          "statusCode": {
+            "type": "number",
+            "example": 400
+          },
+          "message": {
+            "type": "string",
+            "example": "Dados de entrada inválidos"
+          },
+          "details": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "field": {
+                  "type": "string",
+                  "example": "captureId"
+                },
+                "message": {
+                  "type": "string",
+                  "example": "O parâmetro captureId deve ter no máximo 50 caracteres"
                 }
               }
             }
@@ -2124,7 +2567,7 @@
           "password"
         ]
       },
-      "Session": {
+      "LoginResponse": {
         "type": "object",
         "properties": {
           "message": {
@@ -2145,7 +2588,7 @@
           }
         }
       },
-      "SessionValidationError": {
+      "LoginValidationError": {
         "type": "object",
         "properties": {
           "status": {
@@ -2175,6 +2618,75 @@
                 }
               }
             }
+          }
+        }
+      },
+      "RefreshedSession": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "example": "Sessão renovada com sucesso!"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "token": {
+                "type": "string",
+                "example": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+              }
+            }
+          }
+        }
+      },
+      "RefreshTokenUnauthorizedError": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "example": "error"
+          },
+          "statusCode": {
+            "type": "number",
+            "example": 401
+          },
+          "message": {
+            "type": "string",
+            "example": "Refresh Token inválido"
+          }
+        }
+      },
+      "TrainerProfile": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/Trainer"
+          }
+        }
+      },
+      "LogoutResponse": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "example": "Sessão encerrada com sucesso!"
+          }
+        }
+      },
+      "TooManyRequestsError": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "example": "error"
+          },
+          "statusCode": {
+            "type": "number",
+            "example": 429
+          },
+          "message": {
+            "type": "string",
+            "example": "Muitas tentativas de autenticação. Tente novamente em 5 minutos."
           }
         }
       },

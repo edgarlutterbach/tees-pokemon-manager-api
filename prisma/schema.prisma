@@ -43,7 +43,20 @@ model Trainer {
   password  String   @db.VarChar(255)
   role      Role     @default(USER)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  pokemons Pokemon[]
+  pokemons      Pokemon[]
+  refreshTokens RefreshToken[]
 
   @@map("trainers")
+}
+
+model RefreshToken {
+  id        String   @id @default(uuid()) @db.Uuid
+  token     String   @unique @db.VarChar(64)
+  trainerId String   @map("trainer_id") @db.Uuid
+  trainer   Trainer  @relation(fields: [trainerId], references: [id], onDelete: Cascade)
+  expiresIn DateTime @map("expires_in") @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([trainerId])
+  @@map("refresh_tokens")
 }
