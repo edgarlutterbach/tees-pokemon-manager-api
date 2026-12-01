@@ -6,8 +6,8 @@
 
 API RESTful para gerenciamento de Treinadores e Pokémons, desenvolvida na disciplina de **Tópicos Especiais em Engenharia de Software (Desenvolvimento de APIs Modernas)** da Universidade Federal Fluminense.
 
-- **URL de Produção:** https://SEU-SERVICO.onrender.com
-- **Documentação Swagger:** https://SEU-SERVICO.onrender.com/api/docs
+- **URL de Produção:** https://pokemanager-api-k7em.onrender.com
+- **Documentação Swagger:** https://pokemanager-api-k7em.onrender.com/api/docs
 
 > O plano gratuito do Render hiberna o serviço após 15 minutos sem acesso. A primeira requisição depois disso pode levar até 1 minuto.
 
