@@ -40,6 +40,11 @@ if (env.NODE_ENV !== 'test') {
   });
 }
 
+// A raiz não tem recurso próprio: leva à documentação interativa
+app.get('/', (_req: Request, res: Response) => {
+  res.redirect('/api/docs');
+});
+
 // 3. Rate limit global antes do parse do body
 app.use('/api/v1', apiRateLimiter);
 
